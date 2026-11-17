@@ -26,8 +26,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Email-and-password accounts must confirm their address before using the app.
+    // Google and Apple sign-ins come with a confirmed email. Same check as requireVerifiedEmail.
+    function verified() {
+      return signedIn()
+        && (request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'password'
+          || request.auth.token.get('email_verified', false) == true);
+    }
+
+    // Their own profile only, which unconfirmed accounts may also write (name and language).
     function isUser(userId) {
       return signedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedUser(userId) {
+      return verified() && request.auth.uid == userId;
     }
 
     function memberDoc(babyId) {
@@ -35,7 +48,7 @@ service cloud.firestore {
     }
 
     function isMember(babyId) {
-      return signedIn() && exists(memberDoc(babyId));
+      return verified() && exists(memberDoc(babyId));
     }
 
     function roleOf(babyId) {
@@ -149,28 +162,28 @@ service cloud.firestore {
       allow delete: if false; // deleteAccount function
 
       match /memberships/{babyId} {
-        allow read: if isUser(userId);
+        allow read: if isVerifiedUser(userId);
         // Only the owner's own membership, written in the same batch that creates the baby.
-        allow create: if isUser(userId)
+        allow create: if isVerifiedUser(userId)
           && request.resource.data.role == 'owner'
           && babyAfter(babyId).ownerId == request.auth.uid;
         allow update, delete: if false;
       }
 
       match /devices/{deviceId} {
-        allow read, write: if isUser(userId);
+        allow read, write: if isVerifiedUser(userId);
       }
 
       // Mom's own data (weight, recovery, mood). Shared copies are written by functions later.
       match /private/{docId} {
-        allow read, write: if isUser(userId);
+        allow read, write: if isVerifiedUser(userId);
       }
     }
 
     match /babies/{babyId} {
       allow read: if isMember(babyId);
 
-      allow create: if signedIn()
+      allow create: if verified()
         && request.resource.data.ownerId == request.auth.uid
         && !('premium' in request.resource.data)
         && !('photoCount' in request.resource.data)
@@ -191,7 +204,7 @@ service cloud.firestore {
       match /members/{memberId} {
         allow read: if isMember(babyId);
         // The creator becomes the owner in the same batch that creates the baby.
-        allow create: if signedIn()
+        allow create: if verified()
           && memberId == request.auth.uid
           && request.resource.data.role == 'owner'
           && validRelation(request.resource.data.relation)

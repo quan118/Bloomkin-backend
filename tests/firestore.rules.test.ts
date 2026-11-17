@@ -371,3 +371,44 @@ describe('user documents', () => {
     await assertFails(getDoc(doc(db, 'users/lan')));
   });
 });
+
+describe('email confirmation', () => {
+  const emailUser = (uid: string, verified: boolean) =>
+    env.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' }, email_verified: verified }).firestore();
+
+  function createBaby(db: ReturnType<typeof emailUser>, uid: string, id: string) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `babies/${id}`), babyData(uid));
+    batch.set(doc(db, `babies/${id}/members/${uid}`), { role: 'owner', relation: 'mother' });
+    batch.set(doc(db, `users/${uid}/memberships/${id}`), { role: 'owner', relation: 'mother' });
+    return batch.commit();
+  }
+
+  it('lets an unconfirmed email account save only its own profile', async () => {
+    const db = emailUser('lan', false);
+    await assertSucceeds(setDoc(doc(db, 'users/lan'), { displayName: 'Lan', locale: 'vi' }));
+    await assertFails(getDoc(doc(db, 'users/lan/memberships/na')));
+    await assertFails(createBaby(db, 'lan', 'b1'));
+  });
+
+  it('hides a baby from an unconfirmed email account, even its owner', async () => {
+    await seedBaby();
+    const db = emailUser('lan', false);
+    await assertFails(getDoc(doc(db, 'babies/na')));
+    await assertFails(setDoc(doc(db, 'babies/na/logs/l1'), logData('lan')));
+  });
+
+  it('lets a confirmed email account use the app', async () => {
+    await seedBaby();
+    const db = emailUser('lan', true);
+    await assertSucceeds(getDoc(doc(db, 'babies/na')));
+    await assertSucceeds(createBaby(emailUser('minh', true), 'minh', 'b2'));
+  });
+
+  it('does not ask Google or Apple accounts to confirm', async () => {
+    const db = env
+      .authenticatedContext('lan', { firebase: { sign_in_provider: 'google.com' }, email_verified: true })
+      .firestore();
+    await assertSucceeds(createBaby(db, 'lan', 'b1'));
+  });
+});

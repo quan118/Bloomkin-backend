@@ -8,8 +8,15 @@ service firebase.storage {
       return firestore.get(/databases/(default)/documents/babies/$(babyId)/members/$(request.auth.uid)).data.role;
     }
 
-    function isMember(babyId) {
+    // Email-and-password accounts must confirm their address first (see firestore.rules).
+    function verified() {
       return request.auth != null
+        && (request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'password'
+          || request.auth.token.get('email_verified', false) == true);
+    }
+
+    function isMember(babyId) {
+      return verified()
         && firestore.exists(/databases/(default)/documents/babies/$(babyId)/members/$(request.auth.uid));
     }
 
