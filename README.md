@@ -32,8 +32,8 @@ both `babies/{id}/members/{uid}` and `users/{uid}/memberships/{id}`.
 | Function | Type | What it does |
 | --- | --- | --- |
 | `createInvite` | callable | Owner creates a one-time code (7 days) for one or more babies |
-| `previewInvite` | callable | Shows inviter, babies and role before accepting |
-| `acceptInvite` | callable | Adds the caller to the babies and marks the code used |
+| `previewInvite` | callable | Shows inviter, babies that still exist and role before accepting |
+| `acceptInvite` | callable | Adds the caller to the babies that still exist and marks the code used. If none exist, both fail with `invite-not-found` and the code stays unused |
 | `revokeInvite`, `listPendingInvites` | callable | Manage unused invites |
 | `setMemberRole`, `removeMember` | callable | Owner changes roles, removes followers; followers can leave |
 | `deleteBaby` | callable | Owner deletes a baby and everything under it |

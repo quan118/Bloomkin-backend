@@ -106,6 +106,8 @@ export const previewInvite = onCall(async (req) => {
     db().doc(paths.user(invite.createdBy)).get(),
     ...invite.babyIds.map((id) => db().doc(paths.baby(id)).get()),
   ]);
+  // The same answer as acceptInvite when every baby has been deleted.
+  if (!babies.some((b) => b.exists)) throw new HttpsError('not-found', 'invite-not-found');
 
   return {
     code,
@@ -124,7 +126,7 @@ const acceptSchema = z.object({
   relation: z.enum(RELATIONS).optional(),
 });
 
-/** Adds the signed-in user to every baby in the invite and marks the code as used. */
+/** Adds the signed-in user to every baby in the invite that still exists and marks the code as used. */
 export const acceptInvite = onCall(async (req) => {
   const uid = requireAuth(req);
   requireVerifiedEmail(req);
@@ -141,16 +143,20 @@ export const acceptInvite = onCall(async (req) => {
     if (invite.createdBy === uid) throw new HttpsError('failed-precondition', 'own-invite');
 
     const userSnap = await tx.get(db().doc(paths.user(uid)));
-    const memberSnaps = await Promise.all(invite.babyIds.map((id) => tx.get(db().doc(paths.member(id, uid)))));
+    // Babies may have been deleted since the invite was made. Reading them in this transaction
+    // also keeps it safe if one is being deleted right now. With none left, the invite stays
+    // unused, so trying again doesn't say that someone else used it.
+    const babySnaps = (await Promise.all(invite.babyIds.map((id) => tx.get(db().doc(paths.baby(id)))))).filter(
+      (baby) => baby.exists,
+    );
+    if (babySnaps.length === 0) throw new HttpsError('not-found', 'invite-not-found');
+    const memberSnaps = await Promise.all(babySnaps.map((baby) => tx.get(db().doc(paths.member(baby.id, uid)))));
 
     // A free baby can have only so many people. The invite stays unused, so it
     // works once the owner upgrades.
-    for (const [i, babyId] of invite.babyIds.entries()) {
+    for (const [i, baby] of babySnaps.entries()) {
       if (memberSnaps[i]?.exists) continue;
-      const [baby, members] = await Promise.all([
-        tx.get(db().doc(paths.baby(babyId))),
-        tx.get(db().collection(paths.members(babyId))),
-      ]);
+      const members = await tx.get(db().collection(paths.members(baby.id)));
       if (memberLimitReached(baby.get('premium'), members.size, Date.now())) {
         throw new HttpsError('failed-precondition', 'family-full');
       }
@@ -160,7 +166,7 @@ export const acceptInvite = onCall(async (req) => {
     const joinedAt = FieldValue.serverTimestamp();
 
     const added: string[] = [];
-    invite.babyIds.forEach((babyId, i) => {
+    babySnaps.forEach(({ id: babyId }, i) => {
       // Someone who already follows the baby keeps their current role.
       if (memberSnaps[i]?.exists) return;
       tx.set(db().doc(paths.member(babyId, uid)), {
