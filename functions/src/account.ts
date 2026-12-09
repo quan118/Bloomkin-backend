@@ -3,21 +3,27 @@ import { auth, db } from './admin.js';
 import { deleteBabyCompletely } from './babies.js';
 import { deleteInvitesCreatedBy } from './invites.js';
 import { paths } from './model.js';
-import { requireAuth } from './util.js';
+import { requireAuth, roleOf } from './util.js';
 
 /**
  * Deletes the signed-in account (required by both app stores):
  * babies they own are deleted for everyone, they leave babies they follow,
  * then their user data and Auth account are removed.
+ *
+ * If a step fails, the rest is kept so calling this again can finish. The Auth account
+ * goes last, so the user can still sign in to do that.
  */
 export const deleteAccount = onCall(async (req) => {
   const uid = requireAuth(req);
-  const memberships = await db().collection(paths.memberships(uid)).get();
+  // Owned babies are also looked up by owner, in case a membership is already gone.
+  const [memberships, ownedBabies] = await Promise.all([
+    db().collection(paths.memberships(uid)).get(),
+    db().collection('babies').where('ownerId', '==', uid).select().get(),
+  ]);
+  const owned = new Set(ownedBabies.docs.map((b) => b.id));
 
-  for (const m of memberships.docs) {
-    const babyId = m.id;
-    const role = (await db().doc(paths.member(babyId, uid)).get()).get('role');
-    if (role === 'owner') {
+  for (const babyId of new Set([...owned, ...memberships.docs.map((m) => m.id)])) {
+    if (owned.has(babyId) || (await roleOf(babyId, uid)) === 'owner') {
       await deleteBabyCompletely(babyId);
     } else {
       await db().doc(paths.member(babyId, uid)).delete();

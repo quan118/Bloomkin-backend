@@ -13,7 +13,7 @@
     "emulators": "npm run build && firebase emulators:start --project dev $([ -d .emulator-data ] && echo --import ./.emulator-data) --export-on-exit ./.emulator-data",
     "deploy:dev": "firebase deploy --project dev",
     "deploy:prod": "firebase deploy --project prod",
-    "test:integration": "npm run build && firebase emulators:exec --only auth,firestore,functions --project demo-bloomkin \"vitest run tests/integration\""
+    "test:integration": "npm run build && firebase emulators:exec --only auth,firestore,functions,storage --project demo-bloomkin \"vitest run tests/integration --no-file-parallelism\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

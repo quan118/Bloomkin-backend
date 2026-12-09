@@ -45,6 +45,22 @@ both `babies/{id}/members/{uid}` and `users/{uid}/memberships/{id}`.
 
 The `onLogPhotosChanged` trigger also keeps `babies/{id}.photoCount` for the free photo limit.
 
+## Deleting babies and accounts
+
+`deleteBaby` and `deleteAccount` can be called again after they fail partway. A baby is deleted
+in this order:
+
+1. Followers (each one's member and membership together)
+2. Logs, appointments, tasks and any other subcollection
+3. Photos in Storage. If any can't be deleted, the call fails.
+4. The baby, its owner member and the owner's membership, all in one transaction
+5. Photos again, for any uploaded in the meantime. Failures here are only logged
+   (`Could not delete baby photos`), so those files need deleting by hand.
+
+Until step 4, the owner still sees the baby in the app and `deleteAccount` can still find it.
+`deleteAccount` finds owned babies by `ownerId` as well as by membership, and removes the
+Auth account last. Storage must be set up in the project, or step 3 always fails.
+
 ## Free plan limits
 
 Free accounts get 1 baby (ended pregnancies don't count), 2 people per baby (owner included)
@@ -74,7 +90,7 @@ npm run emulators        # Auth, Firestore, Functions, Storage + UI at http://12
 npm test                  # everything below
 npm --prefix functions test   # unit tests (no emulator)
 npm run test:rules        # Firestore rules on the emulator
-npm run test:integration  # invite flow through Auth + Firestore + Functions emulators
+npm run test:integration  # invites and deletion on the Auth, Firestore, Functions and Storage emulators
 ```
 
 ## Deploy

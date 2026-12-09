@@ -219,6 +219,7 @@ export const listPendingInvites = onCall(async (req) => {
 export async function deleteInvitesCreatedBy(uid: string): Promise<void> {
   const snap = await db().collection('invites').where('createdBy', '==', uid).get();
   const writer = db().bulkWriter();
-  snap.docs.forEach((d) => writer.delete(d.ref));
-  await writer.close();
+  const deletes = snap.docs.map((d) => writer.delete(d.ref));
+  // close() doesn't report failed deletes, so wait for each one too.
+  await Promise.all([...deletes, writer.close()]);
 }
