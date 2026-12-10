@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isPremiumActive, memberLimitReached, photoCountChange, premiumStateFromEvent } from '../src/premium.js';
-import { logNotification, toLocale } from '../src/messages.js';
+import { logNotification, toLocale, wantsPush } from '../src/messages.js';
 
 const NOW = Date.parse('2026-11-01T00:00:00Z');
 const NEXT_MONTH = Date.parse('2026-12-01T00:00:00Z');
@@ -85,5 +85,26 @@ describe('photoCountChange', () => {
     expect(photoCountChange(photos(3), photos(1))).toBe(-2);
     expect(photoCountChange(photos(2), undefined)).toBe(-2);
     expect(photoCountChange({ note: 'x' }, { note: 'y' })).toBe(0);
+  });
+});
+
+describe('wantsPush', () => {
+  it('is on when nothing is muted', () => {
+    expect(wantsPush(undefined, 'b1', 'diaper')).toBe(true);
+    expect(wantsPush({}, 'b1', 'diaper')).toBe(true);
+  });
+
+  it('skips a muted baby', () => {
+    expect(wantsPush({ mutedBabies: ['b1'] }, 'b1', 'diaper')).toBe(false);
+    expect(wantsPush({ mutedBabies: ['b1'] }, 'b2', 'diaper')).toBe(true);
+  });
+
+  it('skips a muted log type', () => {
+    expect(wantsPush({ mutedLogTypes: ['diaper', 'sleep'] }, 'b1', 'diaper')).toBe(false);
+    expect(wantsPush({ mutedLogTypes: ['diaper', 'sleep'] }, 'b1', 'medicine')).toBe(true);
+  });
+
+  it('ignores fields that are not lists', () => {
+    expect(wantsPush({ mutedBabies: 'b1', mutedLogTypes: 'diaper' }, 'b1', 'diaper')).toBe(true);
   });
 });

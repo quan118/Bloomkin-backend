@@ -1,7 +1,7 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { db, messaging } from './admin.js';
-import { logNotification, toLocale } from './messages.js';
+import { logNotification, toLocale, wantsPush } from './messages.js';
 import { LOG_TYPES, paths, type Locale, type LogType } from './model.js';
 
 const STALE_TOKEN_ERRORS = new Set([
@@ -34,8 +34,7 @@ export const onLogCreated = onDocumentCreated('babies/{babyId}/logs/{logId}', as
         db().doc(paths.user(uid)).get(),
         db().collection(paths.devices(uid)).get(),
       ]);
-      const muted = (userSnap.get('mutedBabies') as string[] | undefined) ?? [];
-      if (muted.includes(babyId) || devicesSnap.empty) return;
+      if (!wantsPush(userSnap.data(), babyId, type) || devicesSnap.empty) return;
 
       const locale: Locale = toLocale(userSnap.get('locale'));
       const tokens = devicesSnap.docs.map((d) => d.get('token') as string).filter(Boolean);
@@ -45,6 +44,8 @@ export const onLogCreated = onDocumentCreated('babies/{babyId}/logs/{logId}', as
         tokens,
         notification: logNotification(locale, { actorName, babyName, type }),
         data: { babyId, logId: event.params.logId, type },
+        // iOS is silent without a sound, and threads group one baby's notifications together.
+        apns: { payload: { aps: { sound: 'default', threadId: babyId } } },
       });
 
       const stale = res.responses

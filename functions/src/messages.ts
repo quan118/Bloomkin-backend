@@ -38,6 +38,16 @@ const TEMPLATES: Record<Locale, (actor: string, label: string) => string> = {
   en: (actor, label) => `${actor} logged ${label}`,
 };
 
+/**
+ * Whether a person wants a push for this log, from the choices on their users/{uid} doc
+ * (set in the app under Settings > Notifications). Everything is on unless listed.
+ */
+export function wantsPush(user: { mutedBabies?: unknown; mutedLogTypes?: unknown } | undefined, babyId: string, type: LogType): boolean {
+  const mutedBabies = Array.isArray(user?.mutedBabies) ? user.mutedBabies : [];
+  const mutedTypes = Array.isArray(user?.mutedLogTypes) ? user.mutedLogTypes : [];
+  return !mutedBabies.includes(babyId) && !mutedTypes.includes(type);
+}
+
 export function toLocale(value: unknown): Locale {
   return typeof value === 'string' && value.toLowerCase().startsWith('vi') ? 'vi' : 'en';
 }
